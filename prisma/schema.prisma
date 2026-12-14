@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String
+  displayName  String
+  role         String   // ADMIN | SPECIALIST | FACTORY
+  factoryName  String?  // Only for FACTORY role
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Factory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  code      String?
+  contact   String?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model ColorDict {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model SkuMaster {
+  id           Int      @id @default(autoincrement())
+  skuCode      String   @unique
+  factoryModel String
+  factoryName  String
+  defaultColor String?
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([factoryName])
+}
+
+model Order {
+  id                    Int       @id @default(autoincrement())
+  orderDate             String
+  materialName          String
+  originalOrderNo       String
+  relatedOrderNo        String?   @unique
+  isRelated             Boolean   @default(false)
+  recipient             String
+  phone                 String
+  address               String
+  quantity              Int
+  color                 String
+  model                 String
+  customer              String
+  factory               String
+  skuCode               String
+  expressCompany        String?
+  trackingNo            String?
+  remark                String?
+
+  status                String    @default("待发货")
+  isException           Boolean   @default(false)
+  skipFactoryDispatch   Boolean   @default(false)
+  uploadBatchNo         String
+  downloadBatchNo       String?
+  downloadedAt          DateTime?
+  shippedAt             DateTime?
+
+  cancelReason          String?
+  cancelNoticeTime      DateTime?
+  cancelConfirmTime     DateTime?
+  cancelInterceptResult String?
+
+  createdBy             String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  exceptionEvents       ExceptionEvent[]
+
+  @@index([originalOrderNo])
+  @@index([factory, status, isRelated])
+  @@index([customer, status])
+  @@index([status])
+}
+
+model ExceptionEvent {
+  id                     Int       @id @default(autoincrement())
+  orderId                Int
+  order                  Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  originalOrderNo        String
+  relatedOrderNo         String?
+  factory                String
+  customer               String
+  source                 String    // 专员标记 | 上传冲突
+  exceptionType          String    // 异常-已取消 | 异常-地址不详 | 异常-需换快递 | 异常-产品缺货 | 异常-产品缺色
+  batchNo                String?
+  reason                 String?
+  conflictExpressCompany String?
+  conflictTrackingNo     String?
+  processStatus          String    @default("待处理") // 待处理 | 已处理 | 已取消不结算
+  processResult          String?
+  pushedRelatedOrderNo   String?
+  operator               String
+  processedBy            String?
+  processedAt            DateTime?
+  createdAt              DateTime  @default(now())
+
+  @@index([originalOrderNo])
+  @@index([factory, source])
+  @@index([processStatus])
+}
+
+model DownloadBatch {
+  id           Int      @id @default(autoincrement())
+  batchNo      String   @unique
+  factory      String
+  batchType    String   // ORIGINAL | RELATED
+  orderCount   Int
+  orderIdsJson String
+  snapshotJson String
+  operator     String
+  createdAt    DateTime @default(now())
+
+  @@index([factory, batchType])
+}
+
+model AuditLog {
+  id             Int      @id @default(autoincrement())
+  action         String
+  orderNo        String?
+  relatedOrderNo String?
+  batchNo        String?
+  factory        String?
+  customer       String?
+  operator       String
+  operatorRole   String
+  reason         String?
+  detail         String?
+  createdAt      DateTime @default(now())
+
+  @@index([action])
+  @@index([orderNo])
+  @@index([createdAt])
+}

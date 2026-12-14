@@ -1,0 +1,109 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { requireRole } from '@/lib/auth';
+import { buildTemplateWorkbookBuffer } from '@/lib/excel';
+import { generateBatchNo, ORDER_STATUS } from '@/lib/constants';
+import { writeAuditLog } from '@/lib/audit';
+
+// 第十一节：4 类明细导出（已发货明细 / 异常明细 / 待发货及已接收明细 / 全量明细）；工厂角色严格限定仅导出本厂订单
+export async function GET(req: NextRequest) {
+  const { error, status, user } = await requireRole(['ADMIN', 'SPECIALIST', 'FACTORY']);
+  if (error || !user) {
+    return NextResponse.json({ error }, { status });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const exportType = searchParams.get('type') || 'shipped'; // shipped | exception | pending | all
+  const customer = searchParams.get('customer') || '';
+  const factoryParam = searchParams.get('factory') || '';
+  const factory = user.role === 'FACTORY' ? user.factoryName || '__NONE__' : factoryParam;
+  const dateFrom = searchParams.get('dateFrom') || '';
+  const dateTo = searchParams.get('dateTo') || '';
+  const statusFilter = searchParams.get('status') || '';
+  const keyword = searchParams.get('keyword') || '';
+
+  const where: Record<string, unknown> = {};
+  if (customer) where.customer = { contains: customer };
+  if (factory) where.factory = factory;
+  if (user.role === 'FACTORY') {
+    where.skipFactoryDispatch = false;
+  }
+  if (dateFrom || dateTo) {
+    where.orderDate = {
+      ...(dateFrom ? { gte: dateFrom } : {}),
+      ...(dateTo ? { lte: dateTo } : {}),
+    };
+  }
+  if (keyword) {
+    where.OR = [
+      { originalOrderNo: { contains: keyword } },
+      { relatedOrderNo: { contains: keyword } },
+      { recipient: { contains: keyword } },
+      { phone: { contains: keyword } },
+      { skuCode: { contains: keyword } },
+      { trackingNo: { contains: keyword } },
+      { customer: { contains: keyword } },
+    ];
+  }
+
+  let typeLabel = '全量明细';
+  if (exportType === 'shipped') {
+    where.status = ORDER_STATUS.SHIPPED;
+    typeLabel = '已发货明细';
+  } else if (exportType === 'exception') {
+    where.isException = true;
+    typeLabel = '异常明细';
+  } else if (exportType === 'pending') {
+    where.status = { in: [ORDER_STATUS.PENDING, ORDER_STATUS.RECEIVED] };
+    where.isException = false;
+    typeLabel = '待发货_已接收明细';
+  } else if (statusFilter) {
+    if (statusFilter === 'ALL_EXCEPTION') {
+      where.isException = true;
+    } else if (statusFilter === 'NO_DISPATCH' && user.role !== 'FACTORY') {
+      where.skipFactoryDispatch = true;
+      typeLabel = '不派发工厂明细';
+    } else {
+      where.status = statusFilter;
+    }
+  }
+
+  const orders = await prisma.order.findMany({
+    where,
+    orderBy: [{ orderDate: 'asc' }, { id: 'asc' }],
+  });
+
+  const batchNo = generateBatchNo('EXP');
+  // 兜底确保历史存量原始单导出的“关联订单号”列也非空（等于原始订单号）
+  const exportOrders = orders.map((o) => ({
+    ...o,
+    relatedOrderNo: o.relatedOrderNo || o.originalOrderNo,
+  }));
+  const buffer = buildTemplateWorkbookBuffer(exportOrders, typeLabel);
+
+  await writeAuditLog({
+    action: '导出明细',
+    user,
+    batchNo,
+    customer: customer || '全部客户',
+    factory: factory || '全部工厂',
+    detail: {
+      exportType,
+      typeLabel,
+      rowCount: orders.length,
+      dateFrom,
+      dateTo,
+    },
+  });
+
+  const prefix = user.role === 'FACTORY' && user.factoryName ? `${user.factoryName}_` : customer ? `${customer}_` : '';
+  const fileName = `${prefix}${typeLabel}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+  return new NextResponse(new Uint8Array(buffer), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    },
+  });
+}
