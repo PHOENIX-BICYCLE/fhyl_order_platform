@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -151,4 +151,12 @@ model AuditLog {
   @@index([action])
   @@index([orderNo])
   @@index([createdAt])
+}
+
+// 平台数据库自带的健康检查表，映射到 Prisma schema，避免 db push 误删
+model HealthCheck {
+  id        Int       @id @default(autoincrement())
+  updatedAt DateTime? @default(now()) @map("updated_at") @db.Timestamptz
+
+  @@map("health_check")
 }

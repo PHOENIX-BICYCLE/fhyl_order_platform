@@ -1,0 +1,10 @@
+[project]
+project_name = "fhyl-order-platform"
+project_type = "web"
+requires = ["nodejs-22"]
+project_id = "7719142546819268642"
+app_id = "7719218196967931939"
+
+[deploy]
+build = ["bash", "scripts/build.sh"]
+run = ["bash", "scripts/run.sh"]

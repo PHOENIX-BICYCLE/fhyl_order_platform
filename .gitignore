@@ -34,3 +34,6 @@ yarn-error.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# 部署用数据库连接串（不提交）
+scripts/db_url.txt
