@@ -14,12 +14,12 @@ export async function GET(req: NextRequest) {
   if (action) where.action = action;
   if (keyword) {
     where.OR = [
-      { orderNo: { contains: keyword } },
-      { relatedOrderNo: { contains: keyword } },
-      { batchNo: { contains: keyword } },
-      { operator: { contains: keyword } },
-      { factory: { contains: keyword } },
-      { customer: { contains: keyword } },
+      { orderNo: { contains: keyword, mode: 'insensitive' } },
+      { relatedOrderNo: { contains: keyword, mode: 'insensitive' } },
+      { batchNo: { contains: keyword, mode: 'insensitive' } },
+      { operator: { contains: keyword, mode: 'insensitive' } },
+      { factory: { contains: keyword, mode: 'insensitive' } },
+      { customer: { contains: keyword, mode: 'insensitive' } },
     ];
   }
 

@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const keyword = searchParams.get('keyword') || '';
 
   const where: Record<string, unknown> = {};
-  if (customer) where.customer = { contains: customer };
+  if (customer) where.customer = { contains: customer, mode: 'insensitive' };
   if (factory) where.factory = factory;
   if (user.role === 'FACTORY') {
     where.skipFactoryDispatch = false;
@@ -36,13 +36,13 @@ export async function GET(req: NextRequest) {
   }
   if (keyword) {
     where.OR = [
-      { originalOrderNo: { contains: keyword } },
-      { relatedOrderNo: { contains: keyword } },
-      { recipient: { contains: keyword } },
-      { phone: { contains: keyword } },
-      { skuCode: { contains: keyword } },
-      { trackingNo: { contains: keyword } },
-      { customer: { contains: keyword } },
+      { originalOrderNo: { contains: keyword, mode: 'insensitive' } },
+      { relatedOrderNo: { contains: keyword, mode: 'insensitive' } },
+      { recipient: { contains: keyword, mode: 'insensitive' } },
+      { phone: { contains: keyword, mode: 'insensitive' } },
+      { skuCode: { contains: keyword, mode: 'insensitive' } },
+      { trackingNo: { contains: keyword, mode: 'insensitive' } },
+      { customer: { contains: keyword, mode: 'insensitive' } },
     ];
   }
 

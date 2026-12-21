@@ -31,10 +31,10 @@ export async function GET(req: NextRequest) {
   if (processStatus) where.processStatus = processStatus;
   if (keyword) {
     where.OR = [
-      { originalOrderNo: { contains: keyword } },
-      { relatedOrderNo: { contains: keyword } },
-      { customer: { contains: keyword } },
-      { conflictTrackingNo: { contains: keyword } },
+      { originalOrderNo: { contains: keyword, mode: 'insensitive' } },
+      { relatedOrderNo: { contains: keyword, mode: 'insensitive' } },
+      { customer: { contains: keyword, mode: 'insensitive' } },
+      { conflictTrackingNo: { contains: keyword, mode: 'insensitive' } },
     ];
   }
 

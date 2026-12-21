@@ -83,13 +83,10 @@ export async function POST(req: NextRequest) {
     const toInsert = uniqueColors.filter((c) => !existingSet.has(c));
 
     if (toInsert.length > 0) {
-      await prisma.$transaction(
-        toInsert.map((name) =>
-          prisma.colorDict.create({
-            data: { name, enabled: true },
-          })
-        )
-      );
+      await prisma.colorDict.createMany({
+        data: toInsert.map((name) => ({ name, enabled: true })),
+        skipDuplicates: true,
+      });
     }
 
     await writeAuditLog({

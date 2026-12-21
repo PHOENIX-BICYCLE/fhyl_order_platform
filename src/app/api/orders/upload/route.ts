@@ -220,40 +220,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 全部通过 → 批量入库（状态=待发货）
+    // 全部通过 → 使用 PostgreSQL 原生 createMany 单条 SQL 批量入库（状态=待发货）
     const batchNo = generateBatchNo('UP');
     const todayStr = new Date().toISOString().slice(0, 10);
+    const createdBy = `${user.displayName}(${user.username})`;
 
-    await prisma.$transaction(
-      parsed.rows.map((row) =>
-        prisma.order.create({
-          data: {
-            orderDate: row.日期 || todayStr,
-            materialName: row.物料名称,
-            originalOrderNo: row.原始订单号,
-            relatedOrderNo: row.原始订单号,
-            isRelated: false,
-            recipient: row.收件人,
-            phone: row.电话,
-            address: row.地址,
-            quantity: Number(row.数量),
-            color: row.颜色,
-            model: row.型号,
-            customer: row.客户,
-            factory: normalizeFactoryName(row.工厂),
-            skuCode: row.SKU编码,
-            expressCompany: null,
-            trackingNo: null,
-            remark: row.备注 || null,
-            status: ORDER_STATUS.PENDING,
-            isException: false,
-            skipFactoryDispatch: isNoDispatchCustomer(row.客户),
-            uploadBatchNo: batchNo,
-            createdBy: `${user.displayName}(${user.username})`,
-          },
-        })
-      )
-    );
+    await prisma.order.createMany({
+      data: parsed.rows.map((row) => ({
+        orderDate: row.日期 || todayStr,
+        materialName: row.物料名称,
+        originalOrderNo: row.原始订单号,
+        relatedOrderNo: row.原始订单号,
+        isRelated: false,
+        recipient: row.收件人,
+        phone: row.电话,
+        address: row.地址,
+        quantity: Number(row.数量),
+        color: row.颜色,
+        model: row.型号,
+        customer: row.客户,
+        factory: normalizeFactoryName(row.工厂),
+        skuCode: row.SKU编码,
+        expressCompany: null,
+        trackingNo: null,
+        remark: row.备注 || null,
+        status: ORDER_STATUS.PENDING,
+        isException: false,
+        skipFactoryDispatch: isNoDispatchCustomer(row.客户),
+        uploadBatchNo: batchNo,
+        createdBy,
+      })),
+    });
 
     // 统计各工厂拆单数（区分“不派发工厂”客户，如含「东福」的订单）
     const factoryCounts: Record<string, number> = {};

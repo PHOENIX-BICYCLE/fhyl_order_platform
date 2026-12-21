@@ -19,9 +19,9 @@ export async function GET(req: NextRequest) {
   if (enabledOnly) where.enabled = true;
   if (keyword) {
     where.OR = [
-      { skuCode: { contains: keyword } },
-      { factoryModel: { contains: keyword } },
-      { factoryName: { contains: keyword } },
+      { skuCode: { contains: keyword, mode: 'insensitive' } },
+      { factoryModel: { contains: keyword, mode: 'insensitive' } },
+      { factoryName: { contains: keyword, mode: 'insensitive' } },
     ];
   }
 
