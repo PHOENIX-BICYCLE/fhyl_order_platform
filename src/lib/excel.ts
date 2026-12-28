@@ -54,9 +54,9 @@ export function normalizeText(raw: unknown): string {
   return String(raw).trim();
 }
 
-// 工厂名称归一化：含中文时截掉英文字母前缀只保留中文进行比对（如 "F鹏峰" -> "鹏峰"）；纯英文/数字代号工厂保留原样
+// 工厂名称归一化：统一全角括号，含中文时截掉英文字母前缀只保留中文与括号进行比对（如 "F旗舰店(侯)" -> "旗舰店（侯）"）；纯英文/数字代号保留原样
 export function normalizeFactoryName(raw: unknown): string {
-  const str = normalizeText(raw);
+  const str = normalizeText(raw).replace(/\(/g, '（').replace(/\)/g, '）');
   if (!str) return '';
   const chineseOnly = str.replace(/[A-Za-z\s]+/g, '').trim();
   if (/[\u4e00-\u9fa5]/.test(chineseOnly)) {
@@ -180,39 +180,54 @@ export interface ExportOrderLike {
   expressCompany?: string | null;
   trackingNo?: string | null;
   remark?: string | null;
+  status?: string | null;
+  cancelReason?: string | null;
+  cancelInterceptResult?: string | null;
 }
 
-// 生成标准 16 列 .xlsx Buffer，并将电话、单号、订单号、日期设为文本格式防止 Excel 自动变形
+// 生成标准 16 列（或内部对账扩展 19 列）.xlsx Buffer，并将电话、单号、订单号、日期设为文本格式防止 Excel 自动变形
 export function buildTemplateWorkbookBuffer(
   orders: ExportOrderLike[],
-  sheetName = '订单明细'
+  sheetName = '订单明细',
+  options?: { includeCancelColumns?: boolean }
 ): Buffer {
+  const includeCancel = Boolean(options?.includeCancelColumns);
+  const headers = includeCancel
+    ? [...TEMPLATE_HEADERS, '订单状态', '取消原因', '拦截结果/费用']
+    : [...TEMPLATE_HEADERS];
+
   const aoa: (string | number)[][] = [
-    [...TEMPLATE_HEADERS],
-    ...orders.map((o) => [
-      o.orderDate ?? '',
-      o.materialName ?? '',
-      o.originalOrderNo ?? '',
-      o.relatedOrderNo ?? '',
-      o.recipient ?? '',
-      o.phone ?? '',
-      o.address ?? '',
-      typeof o.quantity === 'number' ? o.quantity : Number(o.quantity) || 0,
-      o.color ?? '',
-      o.model ?? '',
-      o.customer ?? '',
-      o.factory ?? '',
-      o.skuCode ?? '',
-      o.expressCompany ?? '',
-      o.trackingNo ?? '',
-      o.remark ?? '',
-    ]),
+    headers,
+    ...orders.map((o) => {
+      const baseRow: (string | number)[] = [
+        o.orderDate ?? '',
+        o.materialName ?? '',
+        o.originalOrderNo ?? '',
+        o.relatedOrderNo ?? '',
+        o.recipient ?? '',
+        o.phone ?? '',
+        o.address ?? '',
+        typeof o.quantity === 'number' ? o.quantity : Number(o.quantity) || 0,
+        o.color ?? '',
+        o.model ?? '',
+        o.customer ?? '',
+        o.factory ?? '',
+        o.skuCode ?? '',
+        o.expressCompany ?? '',
+        o.trackingNo ?? '',
+        o.remark ?? '',
+      ];
+      if (includeCancel) {
+        baseRow.push(o.status ?? '', o.cancelReason ?? '', o.cancelInterceptResult ?? '');
+      }
+      return baseRow;
+    }),
   ];
 
   const ws = XLSX.utils.aoa_to_sheet(aoa);
 
   // 将所有非“数量”列强制设置为文本单元格类型 ('s')，避免电话、单号、日期被 Excel 转换
-  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1:P1');
+  const range = XLSX.utils.decode_range(ws['!ref'] || (includeCancel ? 'A1:S1' : 'A1:P1'));
   for (let R = 1; R <= range.e.r; R++) {
     for (let C = 0; C <= range.e.c; C++) {
       if (C === 7) continue; // 第 8 列“数量”保留数字格式
@@ -227,7 +242,7 @@ export function buildTemplateWorkbookBuffer(
   }
 
   // 设置合理列宽
-  ws['!cols'] = [
+  const baseCols = [
     { wch: 12 }, // 日期
     { wch: 24 }, // 物料名称
     { wch: 20 }, // 原始订单号
@@ -239,12 +254,15 @@ export function buildTemplateWorkbookBuffer(
     { wch: 12 }, // 颜色
     { wch: 22 }, // 型号
     { wch: 16 }, // 客户
-    { wch: 12 }, // 工厂
+    { wch: 14 }, // 工厂
     { wch: 38 }, // SKU编码
     { wch: 14 }, // 快递
     { wch: 24 }, // 单号
     { wch: 22 }, // 备注
   ];
+  ws['!cols'] = includeCancel
+    ? [...baseCols, { wch: 18 }, { wch: 24 }, { wch: 28 }]
+    : baseCols;
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName);

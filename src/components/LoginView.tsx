@@ -7,15 +7,6 @@ interface LoginViewProps {
   onSuccess: () => void;
 }
 
-const PRESET_ACCOUNTS = [
-  { label: '系统管理员', username: 'admin', desc: '全权限 + 账号/字典维护' },
-  { label: '订单专员', username: 'specialist', desc: '上传/异常处理/下推/导出' },
-  { label: '丹阳工厂', username: 'factory_danyang', desc: '仅看丹阳订单与回传' },
-  { label: '鹏峰工厂', username: 'factory_pengfeng', desc: '仅看鹏峰订单与回传' },
-  { label: '速奇工厂', username: 'factory_suqi', desc: '仅看速奇订单与回传' },
-  { label: '河北云仓', username: 'factory_hebeiyuncang', desc: '仅看河北云仓订单与回传' },
-];
-
 export default function LoginView({ onSuccess }: LoginViewProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -133,31 +124,8 @@ export default function LoginView({ onSuccess }: LoginViewProps) {
             </button>
           </form>
 
-          {/* 快捷填入基础账号 */}
-          <div className="mt-7 pt-5 border-t border-slate-200">
-            <div className="text-xs font-medium text-slate-500 mb-2.5">
-              初始基础账号（默认密码均为 <code className="bg-slate-100 px-1.5 py-0.5 rounded text-slate-700">123456</code>，点击快速填入）：
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {PRESET_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  onClick={() => {
-                    setUsername(acc.username);
-                    setPassword('123456');
-                    setError('');
-                  }}
-                  className="text-left p-2.5 rounded-lg border border-slate-200 hover:border-blue-400 hover:bg-blue-50/50 transition"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-800">{acc.label}</span>
-                    <span className="text-[11px] font-mono text-blue-600">{acc.username}</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">{acc.desc}</div>
-                </button>
-              ))}
-            </div>
+          <div className="mt-7 pt-5 border-t border-slate-200 text-xs text-slate-500 leading-relaxed">
+            请使用管理员分配的专属账号与密码登录；如需开通账号或重置密码，请联系系统管理员。
           </div>
         </div>
       </div>

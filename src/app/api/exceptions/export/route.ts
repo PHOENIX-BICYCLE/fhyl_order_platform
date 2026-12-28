@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/auth';
-import { EXCEPTION_PROCESS_STATUS, generateBatchNo } from '@/lib/constants';
+import { EXCEPTION_PROCESS_STATUS, generateBatchNo, ORDER_STATUS } from '@/lib/constants';
 import { writeAuditLog } from '@/lib/audit';
 
 // 异常订单池全量/筛选导出（含原始订单字段 + 异常来源、冲突快递单号、处理状态、下推关联单号、逾期状态等）
@@ -20,7 +20,11 @@ export async function GET(req: NextRequest) {
   const keyword = searchParams.get('keyword') || '';
   const overdueOnly = searchParams.get('overdueOnly') === 'true';
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = {
+    order: {
+      status: { not: ORDER_STATUS.CANCELLED_AFTER_SHIP },
+    },
+  };
   if (factory) where.factory = factory;
   if (source) where.source = source;
   if (exceptionType) where.exceptionType = exceptionType;

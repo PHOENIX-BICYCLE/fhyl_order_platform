@@ -137,14 +137,25 @@ async function main() {
     }
   }
 
-  // 2. 写入工厂字典
-  for (const name of Array.from(factorySet).sort()) {
+  // 2. 写入标准工厂字典（以 prisma/factories-data.csv 权威名单为准，不再从 SKU 前缀猜测）
+  const factoriesCsvPath = path.join(process.cwd(), 'prisma', 'factories-data.csv');
+  const standardFactories = fs
+    .readFileSync(factoriesCsvPath, 'utf-8')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(1);
+
+  for (const name of Array.from(new Set(standardFactories))) {
     await prisma.factory.upsert({
       where: { name },
-      update: {},
+      update: { enabled: true },
       create: { name, enabled: true },
     });
   }
+  await prisma.factory.deleteMany({
+    where: { name: { notIn: standardFactories } },
+  });
 
   // 3. 写入颜色字典
   for (const name of Array.from(colorSet).sort()) {
@@ -170,7 +181,6 @@ async function main() {
     { username: 'factory_pengfeng', displayName: '鹏峰工厂', role: 'FACTORY', factoryName: '鹏峰' },
     { username: 'factory_suqi', displayName: '速奇工厂', role: 'FACTORY', factoryName: '速奇' },
     { username: 'factory_kaisidun', displayName: '凯斯顿工厂', role: 'FACTORY', factoryName: '凯斯顿' },
-    { username: 'factory_tianwang', displayName: '天王工厂', role: 'FACTORY', factoryName: '天王' },
     { username: 'factory_beiyina', displayName: '贝伊纳工厂', role: 'FACTORY', factoryName: '贝伊纳' },
     { username: 'factory_hebeiyuncang', displayName: '河北云仓', role: 'FACTORY', factoryName: '河北云仓' },
   ];
@@ -191,7 +201,7 @@ async function main() {
   }
 
   console.log(
-    `初始化完成：导入 ${skuCount} 条 SKU，${factorySet.size} 个工厂，${colorSet.size} 个颜色字典项，${baseUsers.length} 个基础账号。订单表保持空白。`
+    `初始化完成：导入 ${skuCount} 条 SKU，${standardFactories.length} 个标准工厂，${colorSet.size} 个颜色字典项，${baseUsers.length} 个基础账号。订单表保持空白。`
   );
 }
 

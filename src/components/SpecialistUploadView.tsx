@@ -23,6 +23,7 @@ interface UploadResult {
   error?: string;
   batchNo?: string;
   count?: number;
+  directShippedCount?: number;
   noDispatchCount?: number;
   factoryBreakdown?: Record<string, number>;
   errors?: ValidationErrorItem[];
@@ -145,6 +146,9 @@ export default function SpecialistUploadView() {
           <div>4. 数量：必填且为正整数</div>
           <div>5. 产品型号：等于对照表工厂型号，或字面包含在 SKU 中</div>
           <div>6. 颜色：必填不能为空（含“随机”等）；工厂须存在于字典</div>
+          <div className="md:col-span-3 text-blue-900 font-medium pt-0.5">
+            7. 发货状态规则：凡填写了「单号」的订单上传后直接标为「已发货」（其中「东福」客户订单必须填写快递单号，上传即已发货且不派发工厂）
+          </div>
         </div>
       </div>
 
@@ -201,19 +205,26 @@ export default function SpecialistUploadView() {
               <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div className="flex-1">
                 <div className="text-sm font-semibold text-emerald-900">{result.message}</div>
-                {(result.factoryBreakdown || (result.noDispatchCount ?? 0) > 0) && (
+                {(result.factoryBreakdown ||
+                  (result.directShippedCount ?? 0) > 0 ||
+                  (result.noDispatchCount ?? 0) > 0) && (
                   <div className="mt-3 flex flex-wrap gap-2">
                     {Object.entries(result.factoryBreakdown || {}).map(([fac, cnt]) => (
                       <span
                         key={fac}
                         className="text-xs bg-white border border-emerald-200 text-emerald-800 px-2.5 py-1 rounded-full font-medium"
                       >
-                        {fac}：{cnt} 单
+                        {fac}（待发货）：{cnt} 单
                       </span>
                     ))}
+                    {(result.directShippedCount ?? 0) > 0 && (
+                      <span className="text-xs bg-emerald-600 text-white px-2.5 py-1 rounded-full font-medium">
+                        带单号直接已发货：{result.directShippedCount} 单
+                      </span>
+                    )}
                     {(result.noDispatchCount ?? 0) > 0 && (
                       <span className="text-xs bg-purple-50 border border-purple-200 text-purple-800 px-2.5 py-1 rounded-full font-medium">
-                        不派发工厂（东福）：{result.noDispatchCount} 单
+                        其中东福不派发工厂：{result.noDispatchCount} 单
                       </span>
                     )}
                   </div>

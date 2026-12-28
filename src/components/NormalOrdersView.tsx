@@ -121,6 +121,8 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
     factory: '',
     color: '随机',
     quantity: 1,
+    expressCompany: '',
+    trackingNo: '',
     remark: '',
     reason: '',
   });
@@ -376,6 +378,8 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
       factory: firstSku?.factoryName || '',
       color: (firstSku?.defaultColor && colors.includes(firstSku.defaultColor) ? firstSku.defaultColor : colors[0]) || '随机',
       quantity: 1,
+      expressCompany: '',
+      trackingNo: '',
       remark: '',
       reason: '',
     });
@@ -706,14 +710,14 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
                 <th className="px-3 py-3">收件人 / 电话 / 地址</th>
                 <th className="px-3 py-3">快递 / 单号</th>
                 <th className="px-3 py-3">备注</th>
-                {isAdmin && <th className="px-3 py-3">取消原因 / 拦截结果</th>}
+                {canOperate && <th className="px-3 py-3">取消原因 / 拦截结果</th>}
                 {canOperate && <th className="px-3 py-3 sticky right-0 z-30 bg-slate-50 shadow-[-2px_0_4px_rgba(0,0,0,0.04)]">操作</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {orders.length === 0 ? (
                 <tr>
-                  <td colSpan={(canOperate ? 12 : 11) + (isAdmin ? 2 : 0)} className="px-4 py-12 text-center text-slate-400">
+                  <td colSpan={(canOperate ? 13 : 11) + (isAdmin ? 1 : 0)} className="px-4 py-12 text-center text-slate-400">
                     {loading ? '正在加载订单...' : '暂无符合条件的订单记录（可先通过「14:00 专员上传」导入订单）'}
                   </td>
                 </tr>
@@ -793,7 +797,7 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
                     <td className="px-3 py-2.5 max-w-[200px] truncate text-slate-600" title={o.remark || ''}>
                       {o.remark || '-'}
                     </td>
-                    {isAdmin && (
+                    {canOperate && (
                       <td
                         className="px-3 py-2.5 max-w-[260px]"
                         title={[
@@ -898,7 +902,7 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
                   <td className="px-3 py-3 text-sm font-bold text-blue-700">
                     {pageVehicleTotal} 辆
                   </td>
-                  <td colSpan={(canOperate ? 4 : 3) + (isAdmin ? 1 : 0)} className="px-3 py-3 text-xs text-slate-600">
+                  <td colSpan={canOperate ? 5 : 3} className="px-3 py-3 text-xs text-slate-600">
                     本页共 {orders.length} 条订单，合计 <b className="text-blue-700">{pageVehicleTotal}</b> 辆
                     {totalOrders > orders.length && (
                       <span className="ml-3 text-emerald-700">
@@ -1247,7 +1251,7 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
               <div>
                 <h3 className="text-base font-bold text-slate-900">新增单条订单（管理员专属）</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  直接写入正常发货池「待发货」状态，全程写入留痕日志
+                  未填快递单号则进入「待发货」；填写快递单号则直接标为「已发货」（东福客户必填单号）
                 </p>
               </div>
               <button onClick={() => setShowAddModal(false)} className="text-slate-400 hover:text-slate-600">
@@ -1385,6 +1389,24 @@ export default function NormalOrdersView({ role }: NormalOrdersViewProps) {
                   min={1}
                   value={addForm.quantity}
                   onChange={(e) => setAddForm({ ...addForm, quantity: Number(e.target.value) })}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">快递公司（填单号时选填）</label>
+                <input
+                  value={addForm.expressCompany}
+                  onChange={(e) => setAddForm({ ...addForm, expressCompany: e.target.value })}
+                  placeholder="例如：中通 / 顺丰"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-500 mb-1">快递单号（填写即标为已发货；东福必填）</label>
+                <input
+                  value={addForm.trackingNo}
+                  onChange={(e) => setAddForm({ ...addForm, trackingNo: e.target.value })}
+                  placeholder="多个单号可用逗号分隔"
                   className="w-full border border-slate-300 rounded-lg px-3 py-1.5"
                 />
               </div>

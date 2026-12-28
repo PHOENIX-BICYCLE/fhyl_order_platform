@@ -46,12 +46,18 @@ export async function GET(req: NextRequest) {
     ];
   }
 
+  const isInternalUser = user.role === 'ADMIN' || user.role === 'SPECIALIST';
+
   let typeLabel = '全量明细';
   if (exportType === 'shipped') {
-    where.status = ORDER_STATUS.SHIPPED;
+    // 管理员与专员导出「已发货明细」时一并导出「已发货」与「已取消（已发货后）」；工厂仅导出正常「已发货」
+    where.status = isInternalUser
+      ? { in: [ORDER_STATUS.SHIPPED, ORDER_STATUS.CANCELLED_AFTER_SHIP] }
+      : ORDER_STATUS.SHIPPED;
     typeLabel = '已发货明细';
   } else if (exportType === 'exception') {
     where.isException = true;
+    where.status = { not: ORDER_STATUS.CANCELLED_AFTER_SHIP };
     typeLabel = '异常明细';
   } else if (exportType === 'pending') {
     where.status = { in: [ORDER_STATUS.PENDING, ORDER_STATUS.RECEIVED] };
@@ -74,12 +80,16 @@ export async function GET(req: NextRequest) {
   });
 
   const batchNo = generateBatchNo('EXP');
-  // 兜底确保历史存量原始单导出的“关联订单号”列也非空（等于原始订单号）
+  // 兜底确保历史存量原始单导出的“关联订单号”列非空；工厂角色严格屏蔽取消原因与拦截费用
   const exportOrders = orders.map((o) => ({
     ...o,
     relatedOrderNo: o.relatedOrderNo || o.originalOrderNo,
+    cancelReason: isInternalUser ? o.cancelReason : null,
+    cancelInterceptResult: isInternalUser ? o.cancelInterceptResult : null,
   }));
-  const buffer = buildTemplateWorkbookBuffer(exportOrders, typeLabel);
+  const buffer = buildTemplateWorkbookBuffer(exportOrders, typeLabel, {
+    includeCancelColumns: isInternalUser,
+  });
 
   await writeAuditLog({
     action: '导出明细',

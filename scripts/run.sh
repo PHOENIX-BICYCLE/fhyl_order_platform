@@ -42,6 +42,10 @@ else
   echo "[run] Database already has data, skip seed."
 fi
 
+# 4.5) 幂等同步最新标准工厂字典并订正存量状态
+echo "[run] Running startup dictionary & data sync ..."
+npx tsx prisma/sync-startup.ts
+
 # 5) 启动 Next.js
 PORT="${DEPLOY_RUN_PORT:-5000}"
 echo "[run] Starting Next.js on port ${PORT} ..."

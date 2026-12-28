@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/auth';
-import { normalizeFactoryName, parseTemplateFile } from '@/lib/excel';
+import { normalizeFactoryName, parseTemplateFile, splitTrackingNumbers } from '@/lib/excel';
 import { generateBatchNo, isNoDispatchCustomer, ORDER_STATUS } from '@/lib/constants';
 import { writeAuditLog } from '@/lib/audit';
 
@@ -178,6 +178,24 @@ export async function POST(req: NextRequest) {
           message: '客户名称不能为空',
         });
       }
+
+      // 校验 7：快递单号规则 —— 东福客户必须填写快递单号；其他客户若填了快递公司但未填单号也做防漏拦截
+      const splitNos = splitTrackingNumbers(row.单号);
+      if (row.客户 && isNoDispatchCustomer(row.客户) && splitNos.length === 0) {
+        errors.push({
+          rowNum: row.rowNum,
+          orderNo: orderNo || '(空)',
+          field: '单号',
+          message: `客户「${row.客户}」的订单为发货结果上传，必须填写快递单号`,
+        });
+      } else if (row.快递 && splitNos.length === 0) {
+        errors.push({
+          rowNum: row.rowNum,
+          orderNo: orderNo || '(空)',
+          field: '单号',
+          message: `已填写快递公司「${row.快递}」但缺少快递单号，请补填单号或清空快递列`,
+        });
+      }
     }
 
     // 任一必检项失败 → 整批拒绝上传
@@ -220,13 +238,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 全部通过 → 使用 PostgreSQL 原生 createMany 单条 SQL 批量入库（状态=待发货）
+    // 全部通过 → 使用 PostgreSQL 原生 createMany 单条 SQL 批量入库（带快递单号直接标为「已发货」，无单号进入「待发货」）
     const batchNo = generateBatchNo('UP');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
     const createdBy = `${user.displayName}(${user.username})`;
 
-    await prisma.order.createMany({
-      data: parsed.rows.map((row) => ({
+    let directShippedCount = 0;
+    let noDispatchCount = 0;
+    const factoryCounts: Record<string, number> = {};
+
+    const createData = parsed.rows.map((row) => {
+      const splitNos = splitTrackingNumbers(row.单号);
+      const hasTracking = splitNos.length > 0;
+      const isNoDispatch = isNoDispatchCustomer(row.客户);
+      const normalizedFactory = normalizeFactoryName(row.工厂);
+
+      if (isNoDispatch) {
+        noDispatchCount++;
+      }
+      if (hasTracking) {
+        directShippedCount++;
+      } else if (!isNoDispatch) {
+        factoryCounts[normalizedFactory] = (factoryCounts[normalizedFactory] || 0) + 1;
+      }
+
+      return {
         orderDate: row.日期 || todayStr,
         materialName: row.物料名称,
         originalOrderNo: row.原始订单号,
@@ -239,30 +276,23 @@ export async function POST(req: NextRequest) {
         color: row.颜色,
         model: row.型号,
         customer: row.客户,
-        factory: normalizeFactoryName(row.工厂),
+        factory: normalizedFactory,
         skuCode: row.SKU编码,
-        expressCompany: null,
-        trackingNo: null,
+        expressCompany: hasTracking ? row.快递 || null : null,
+        trackingNo: hasTracking ? splitNos.join(', ') : null,
         remark: row.备注 || null,
-        status: ORDER_STATUS.PENDING,
+        status: hasTracking ? ORDER_STATUS.SHIPPED : ORDER_STATUS.PENDING,
         isException: false,
-        skipFactoryDispatch: isNoDispatchCustomer(row.客户),
+        skipFactoryDispatch: isNoDispatch,
+        shippedAt: hasTracking ? now : null,
         uploadBatchNo: batchNo,
         createdBy,
-      })),
+      };
     });
 
-    // 统计各工厂拆单数（区分“不派发工厂”客户，如含「东福」的订单）
-    const factoryCounts: Record<string, number> = {};
-    let noDispatchCount = 0;
-    for (const row of parsed.rows) {
-      if (isNoDispatchCustomer(row.客户)) {
-        noDispatchCount++;
-        continue;
-      }
-      const fName = normalizeFactoryName(row.工厂);
-      factoryCounts[fName] = (factoryCounts[fName] || 0) + 1;
-    }
+    await prisma.order.createMany({
+      data: createData,
+    });
 
     await writeAuditLog({
       action: '上传汇总订单',
@@ -272,24 +302,33 @@ export async function POST(req: NextRequest) {
         fileName: file.name,
         totalRows: parsed.rows.length,
         successCount: parsed.rows.length,
+        directShippedCount,
         noDispatchCount,
         factoryBreakdown: factoryCounts,
       },
     });
 
-    const dispatchedCount = parsed.rows.length - noDispatchCount;
-    const noDispatchHint =
-      noDispatchCount > 0
-        ? `；其中 ${noDispatchCount} 条为「东福」客户订单，已保留入库但不会派发给各家工厂（实际可派发工厂 ${dispatchedCount} 条）。`
-        : '，已按工厂拆分并进入「待发货」状态。';
+    const pendingDispatchCount = parsed.rows.length - directShippedCount;
+    const summaryParts: string[] = [];
+    if (pendingDispatchCount > 0) {
+      summaryParts.push(`待发货派单工厂 ${pendingDispatchCount} 条`);
+    }
+    if (directShippedCount > 0) {
+      summaryParts.push(
+        `带单号直接标为「已发货」${directShippedCount} 条${
+          noDispatchCount > 0 ? `（含东福不派发工厂 ${noDispatchCount} 条）` : ''
+        }`
+      );
+    }
 
     return NextResponse.json({
       ok: true,
       batchNo,
       count: parsed.rows.length,
+      directShippedCount,
       noDispatchCount,
       factoryBreakdown: factoryCounts,
-      message: `上传成功！共导入 ${parsed.rows.length} 条订单（批次号：${batchNo}）${noDispatchHint}`,
+      message: `上传成功！共导入 ${parsed.rows.length} 条订单（批次号：${batchNo}）：${summaryParts.join('，')}。`,
     });
   } catch (err) {
     return NextResponse.json(

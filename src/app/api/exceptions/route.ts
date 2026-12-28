@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser } from '@/lib/auth';
-import { EXCEPTION_PROCESS_STATUS } from '@/lib/constants';
+import { EXCEPTION_PROCESS_STATUS, ORDER_STATUS } from '@/lib/constants';
 
 // 第十五节：异常订单池聚合视图（按原始订单号聚合，展开看所有事件，支持冲突视图筛选和逾期提醒）
 export async function GET(req: NextRequest) {
@@ -21,9 +21,17 @@ export async function GET(req: NextRequest) {
   const where: Record<string, unknown> = {};
   if (user.role === 'FACTORY') {
     where.factory = user.factoryName || '__NONE__';
-    where.order = { skipFactoryDispatch: false };
-  } else if (factory) {
-    where.factory = factory;
+    where.order = {
+      skipFactoryDispatch: false,
+      status: { not: ORDER_STATUS.CANCELLED_AFTER_SHIP },
+    };
+  } else {
+    where.order = {
+      status: { not: ORDER_STATUS.CANCELLED_AFTER_SHIP },
+    };
+    if (factory) {
+      where.factory = factory;
+    }
   }
 
   if (source) where.source = source;

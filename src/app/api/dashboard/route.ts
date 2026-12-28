@@ -15,8 +15,18 @@ export async function GET() {
       : {};
   const exceptionScope =
     user.role === 'FACTORY'
-      ? { factory: user.factoryName || '__NONE__', order: { skipFactoryDispatch: false } }
-      : {};
+      ? {
+          factory: user.factoryName || '__NONE__',
+          order: {
+            skipFactoryDispatch: false,
+            status: { not: ORDER_STATUS.CANCELLED_AFTER_SHIP },
+          },
+        }
+      : {
+          order: {
+            status: { not: ORDER_STATUS.CANCELLED_AFTER_SHIP },
+          },
+        };
   const overdueThreshold = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);

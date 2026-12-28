@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSessionUser, requireRole } from '@/lib/auth';
 import { generateBatchNo, isNoDispatchCustomer, ORDER_STATUS } from '@/lib/constants';
-import { normalizeFactoryName } from '@/lib/excel';
+import { normalizeFactoryName, splitTrackingNumbers } from '@/lib/excel';
 import { writeAuditLog } from '@/lib/audit';
 
 export async function GET(req: NextRequest) {
@@ -90,9 +90,9 @@ export async function GET(req: NextRequest) {
     }),
   ]);
 
-  // 仅管理员可查看取消原因、拦截结果及通知/确认时间；所有工厂及非管理员角色统一脱敏不返回
+  // 管理员与订单专员可查看取消原因与拦截结果（便于对账）；所有工厂角色强制脱敏不返回
   const sanitizedOrders =
-    user.role === 'ADMIN'
+    user.role !== 'FACTORY'
       ? orders
       : orders.map((o) => ({
           ...o,
@@ -133,6 +133,9 @@ export async function POST(req: NextRequest) {
     const color = String(body.color || '').trim();
     const customer = String(body.customer || '').trim();
     const remark = String(body.remark || '').trim() || null;
+    const expressCompanyInput = String(body.expressCompany || '').trim();
+    const splitNos = splitTrackingNumbers(String(body.trackingNo || ''));
+    const hasTracking = splitNos.length > 0;
 
     if (!originalOrderNo) {
       return NextResponse.json({ error: '原始订单号不能为空' }, { status: 400 });
@@ -181,8 +184,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: `工厂「${factory}」不在工厂字典内` }, { status: 400 });
     }
 
-    const batchNo = generateBatchNo('ADM');
     const skipFactoryDispatch = isNoDispatchCustomer(customer);
+    if (skipFactoryDispatch && !hasTracking) {
+      return NextResponse.json(
+        { error: `客户「${customer}」的订单必须填写快递单号` },
+        { status: 400 }
+      );
+    }
+    if (expressCompanyInput && !hasTracking) {
+      return NextResponse.json(
+        { error: '已填写快递公司但缺少快递单号，请补填单号或清空快递' },
+        { status: 400 }
+      );
+    }
+
+    const batchNo = generateBatchNo('ADM');
     const created = await prisma.order.create({
       data: {
         orderDate,
@@ -199,10 +215,11 @@ export async function POST(req: NextRequest) {
         customer,
         factory,
         skuCode,
-        expressCompany: null,
-        trackingNo: null,
+        expressCompany: hasTracking ? expressCompanyInput || null : null,
+        trackingNo: hasTracking ? splitNos.join(', ') : null,
         remark,
-        status: ORDER_STATUS.PENDING,
+        status: hasTracking ? ORDER_STATUS.SHIPPED : ORDER_STATUS.PENDING,
+        shippedAt: hasTracking ? new Date() : null,
         isException: false,
         skipFactoryDispatch,
         uploadBatchNo: batchNo,
@@ -229,8 +246,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       order: created,
-      message: skipFactoryDispatch
-        ? `已成功新增订单「${created.originalOrderNo}」（客户含「东福」，已留存内部不派发给工厂）`
+      message: hasTracking
+        ? `已成功新增订单「${created.originalOrderNo}」，检测到快递单号，已直接标为「已发货」${
+            skipFactoryDispatch ? '（东福客户不派发工厂）' : ''
+          }`
         : `已成功新增订单「${created.originalOrderNo}」（待发货）`,
     });
   } catch (err) {
