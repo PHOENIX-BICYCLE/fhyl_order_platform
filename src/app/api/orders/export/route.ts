@@ -88,6 +88,7 @@ export async function GET(req: NextRequest) {
     cancelInterceptResult: isInternalUser ? o.cancelInterceptResult : null,
   }));
   const buffer = buildTemplateWorkbookBuffer(exportOrders, typeLabel, {
+    includeStatusColumn: true,
     includeCancelColumns: isInternalUser,
   });
 

@@ -185,16 +185,19 @@ export interface ExportOrderLike {
   cancelInterceptResult?: string | null;
 }
 
-// 生成标准 16 列（或内部对账扩展 19 列）.xlsx Buffer，并将电话、单号、订单号、日期设为文本格式防止 Excel 自动变形
+// 生成标准 16 列（或工厂明细 17 列含状态 / 内部对账 19 列含取消与拦截费用）.xlsx Buffer，并将电话、单号、订单号、日期设为文本格式防止 Excel 自动变形
 export function buildTemplateWorkbookBuffer(
   orders: ExportOrderLike[],
   sheetName = '订单明细',
-  options?: { includeCancelColumns?: boolean }
+  options?: { includeStatusColumn?: boolean; includeCancelColumns?: boolean }
 ): Buffer {
   const includeCancel = Boolean(options?.includeCancelColumns);
+  const includeStatus = Boolean(options?.includeStatusColumn || includeCancel);
   const headers = includeCancel
     ? [...TEMPLATE_HEADERS, '订单状态', '取消原因', '拦截结果/费用']
-    : [...TEMPLATE_HEADERS];
+    : includeStatus
+      ? [...TEMPLATE_HEADERS, '订单状态']
+      : [...TEMPLATE_HEADERS];
 
   const aoa: (string | number)[][] = [
     headers,
@@ -219,6 +222,8 @@ export function buildTemplateWorkbookBuffer(
       ];
       if (includeCancel) {
         baseRow.push(o.status ?? '', o.cancelReason ?? '', o.cancelInterceptResult ?? '');
+      } else if (includeStatus) {
+        baseRow.push(o.status ?? '');
       }
       return baseRow;
     }),
@@ -227,7 +232,8 @@ export function buildTemplateWorkbookBuffer(
   const ws = XLSX.utils.aoa_to_sheet(aoa);
 
   // 将所有非“数量”列强制设置为文本单元格类型 ('s')，避免电话、单号、日期被 Excel 转换
-  const range = XLSX.utils.decode_range(ws['!ref'] || (includeCancel ? 'A1:S1' : 'A1:P1'));
+  const defaultRef = includeCancel ? 'A1:S1' : includeStatus ? 'A1:Q1' : 'A1:P1';
+  const range = XLSX.utils.decode_range(ws['!ref'] || defaultRef);
   for (let R = 1; R <= range.e.r; R++) {
     for (let C = 0; C <= range.e.c; C++) {
       if (C === 7) continue; // 第 8 列“数量”保留数字格式
@@ -262,7 +268,9 @@ export function buildTemplateWorkbookBuffer(
   ];
   ws['!cols'] = includeCancel
     ? [...baseCols, { wch: 18 }, { wch: 24 }, { wch: 28 }]
-    : baseCols;
+    : includeStatus
+      ? [...baseCols, { wch: 18 }]
+      : baseCols;
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
